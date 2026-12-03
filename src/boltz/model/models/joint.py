@@ -49,13 +49,25 @@ AFFINITY_ARGS = {
 # subsample_msa=False on both: random MSA subsampling (torch.randperm) is not exportable
 # and would give the MSA row dim a data-dependent size.
 
-AFFINITY_OUT = ("affinity_pred_value", "affinity_probability_binary")
-# Only what BoltzWriter reads for a prediction: coords, plddt, the confidence summary
-# fields. pdistogram is not written; pae/pde only with write_full_pae/pde (False here).
+# What the command line writes to affinity_<id>.json: the two averaged numbers and, because boltz2_aff.ckpt
+# is an ensemble of two heads, each head's own (the values the live worker has always reported).
+AFFINITY_OUT = (
+    "affinity_pred_value",
+    "affinity_probability_binary",
+    "affinity_pred_value1",
+    "affinity_probability_binary1",
+    "affinity_pred_value2",
+    "affinity_probability_binary2",
+)
+# What BoltzWriter reads for a prediction: coords, plddt, the confidence summary fields and the
+# full pae and pde matrices, which it writes as pae_/pde_<id>_model_<n>.npz when they are there
+# (the result page draws pae). pdistogram is not written.
 STRUCTURE_OUT = (
     "sample_atom_coords",
     "pair_chains_iptm",
     "plddt",
+    "pae",
+    "pde",
     "ptm",
     "iptm",
     "ligand_iptm",
@@ -138,6 +150,11 @@ def build(structure, affinity, structure_args, affinity_args, pocket=None):
         raise ValueError(
             "affinity checkpoint (boltz2_aff.ckpt) needs affinity_prediction=True "
             "and affinity_mw_correction=False; pass them to load_from_checkpoint"
+        )
+    if not affinity.affinity_ensemble:
+        raise ValueError(
+            "affinity checkpoint (boltz2_aff.ckpt) is expected to hold the two-head ensemble "
+            "(affinity_ensemble=True in its hyperparameters): Joint returns each head's numbers"
         )
     joint = Joint(structure, affinity, pocket).eval()
     joint.structure_args = joint_structure_args
