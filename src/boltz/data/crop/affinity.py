@@ -122,12 +122,22 @@ class AffinityCropper(Cropper):
                 # We switch to the res_idx instead of the token_idx to always
                 # include all tokens from modified residues or from ligands.
                 min_idx = max_idx = token["res_idx"]
+                # max_token_set is clipped to +-neighborhood_size, so once the
+                # window has grown past that range an iteration can never add
+                # a token. Break then (gaps in res_idx can make
+                # neighborhood_size unreachable, which looped forever). Earlier
+                # empty iterations must not break: later ones may still add.
                 while new_tokens.size < self.neighborhood_size:
                     min_idx = min_idx - 1
                     max_idx = max_idx + 1
+                    prev_size = new_tokens.size
                     new_tokens = max_token_set
                     new_tokens = new_tokens[new_tokens["res_idx"] >= min_idx]
                     new_tokens = new_tokens[new_tokens["res_idx"] <= max_idx]
+                    if new_tokens.size == prev_size and (
+                        min_idx < token["res_idx"] - self.neighborhood_size
+                    ):
+                        break
 
             # Compute new tokens and new atoms
             new_indices = set(new_tokens["token_idx"]) - cropped
